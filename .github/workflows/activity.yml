@@ -1,0 +1,51 @@
+name: Update profile activity
+
+on:
+  schedule:
+    - cron: '27 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: profile-activity
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh the 26-week contribution count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import base64, json, os, re, subprocess
+
+          def gh(*args, body=None):
+              return json.loads(subprocess.check_output(
+                  ['gh', 'api', *args], input=body, text=True))
+
+          query = '''query($login:String!) {
+            user(login:$login) { contributionsCollection {
+              contributionCalendar { weeks { contributionDays { contributionCount } } }
+            } }
+          }'''
+          result = gh('graphql', '-f', 'query=' + query, '-f', 'login=' + os.environ['GITHUB_REPOSITORY_OWNER'])
+          weeks = result['data']['user']['contributionsCollection']['contributionCalendar']['weeks']
+          if len(weeks) < 26:
+              raise ValueError('Incomplete contribution calendar')
+          total = sum(day['contributionCount'] for week in weeks[-26:] for day in week['contributionDays'])
+          path = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/contents/profile.svg'
+          file = gh(path)
+          svg = base64.b64decode(file['content']).decode()
+          updated, matches = re.subn(r'Вкладов за 26 недель: \d+', f'Вкладов за 26 недель: {total}', svg)
+          if matches != 1:
+              raise ValueError('Missing or ambiguous contribution count')
+          print('Contributions:', total)
+          if svg != updated:
+              gh(path, '-X', 'PUT', '--input', '-', body=json.dumps({
+                  'message': 'Refresh profile activity',
+                  'sha': file['sha'],
+                  'content': base64.b64encode(updated.encode()).decode()
+              }))
