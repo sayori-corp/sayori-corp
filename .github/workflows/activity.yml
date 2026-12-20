@@ -36,7 +36,7 @@ jobs:
           if len(weeks) < 26:
               raise ValueError('Incomplete contribution calendar')
           total = sum(day['contributionCount'] for week in weeks[-26:] for day in week['contributionDays'])
-          path = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/contents/profile.svg'
+          path = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/contents/lunis.svg'
           file = gh(path)
           svg = base64.b64decode(file['content']).decode()
           updated, matches = re.subn(r'Вкладов за 26 недель: \d+', f'Вкладов за 26 недель: {total}', svg)
